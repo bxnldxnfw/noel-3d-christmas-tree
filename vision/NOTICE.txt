@@ -1,0 +1,5 @@
+Google MediaPipe Tasks Vision 0.10.22-rc.20250304 (Apache License 2.0)
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304
+vision_bundle.mjs is served as vision_bundle.js. The wasm files are distributed unchanged.
+Hand Landmarker model (float16, version 1)
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
