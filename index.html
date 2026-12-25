@@ -248,16 +248,38 @@ function gifts(L){
 }
 function memories(L,A,f){
  hits=[];
- if(!photos.length||mode!==7||shape||f>.3)return;
- let list=photos.map((img,i)=>{
- let a=A+i*2.4,h=photos.length===1?.52:.21+.71*i/(photos.length-1),z=cos(a);
- return {img,z,x:X+sin(a)*(.18+h*.34)*L,y:Y+(h-.5+z*.05)*L}
- }).sort((a,b)=>a.z-b.z);
- for(let {img,x,y,z} of list){
- let d=L*(.156+.034*z);c.save();c.translate(x,y);c.rotate(.1*sin(z*4));c.globalAlpha=.88+.12*z;c.shadowBlur=12;c.shadowColor='#160503';c.fillStyle='#fff2d9';c.fillRect(-d*.56,-d*.56,d*1.12,d*1.23);c.shadowBlur=0;
- let m=Math.min(img.width,img.height);c.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,-d/2,-d/2,d,d);c.restore();hits.unshift({x,y,d,img})
- }
+ if(!photos.length||mode!==7||shape||f>.3)return [];
+ const ct=cos(tilt),st=sin(tilt);
+ return photos.map((img,i)=>{
+  // Tangent, vertical and normal axes follow the same camera as the branches.
+  const a=A+i*2.4,h=photos.length===1?.52:.23+.62*i/(photos.length-1);
+  const r=radius(h)+.045,s=sin(a),v=cos(a),x=r*s,y=(h-.5)*ct+r*v*st,z=r*v*ct-(h-.5)*st;
+  const k=1/(1-.23*z),d=L*k*(photos.length<=3?.208:.158);
+  const axis=(dx,dy,dz)=>[d*(dx+.23*x*k*dz),d*(dy+.23*y*k*dz)];
+  const u=axis(v,-s*st,-s*ct),w=axis(0,ct,-st),n=axis(s,v*st,v*ct);
+  return {img,u,w,n,x:X+x*L*k,y:Y+y*L*k,face:v*ct-.23*r,opacity:Math.min(1,(.3-f)*10)*Math.max(0,Math.min(1,1+v*1.65)),layer:Math.max(0,Math.min(99,50+z*88|0)),z}
+ }).sort((a,b)=>a.z-b.z)
 }
+function drawMemory({img,u,w,n,x,y,face,opacity}){
+ const front=face>0,sign=front?1:-1;
+ c.save();c.globalAlpha=opacity;
+ // Extruded gilt rim, followed by the visible side of the print.
+ for(let j=-3;j<=3;j++){
+  c.setTransform(D*u[0],D*u[1],D*w[0],D*w[1],D*(x+sign*j*n[0]*.009),D*(y+sign*j*n[1]*.009));
+  c.fillStyle=j===3?(front?'#fff2d9':'#752634'):j===2?'#ffdb87':'#ae642b';
+  c.fillRect(-.56,-.56,1.12,1.23)
+ }
+ if(front){
+  const m=Math.min(img.width,img.height);
+  c.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,-.5,-.5,1,1);
+  if(face>.08&&opacity>.5)hits.unshift({inv:c.getTransform().inverse(),img})
+ }else{
+  c.strokeStyle='#e4b778';c.lineWidth=.015;c.strokeRect(-.51,-.51,1.02,1.13);
+  draw(flare,0,.05,.62)
+ }
+ c.restore()
+}
+
 
 const stars=Array.from({length:680},()=>[r(),r(),r(),r()*T]);
 const ground=Array.from({length:2500},(_,i)=>{let a=r()*T,b=i<1300?.56+.056*sin(a*2)+.026*r():.28+r()*.7;return [a,b,r(),r()]});
@@ -300,6 +322,7 @@ function frame(now){
  buckets[Math.max(0,Math.min(99,50+depth*88|0))].push(p)
  }
  c.globalCompositeOperation='source-over';
+ const cards=memories(L,A,f);let cardIndex=0;
  for(let j=0;j<100;j++){
  let group=buckets[j];c.globalAlpha=Math.min(1,.19+j*.012);
  for(let p of group)if(!p.type){let d=p.d*p.m;c.fillStyle=p.paint;
@@ -310,10 +333,11 @@ function frame(now){
  for(let p of group)if(p.type===1){
  c.globalAlpha=Math.min(1,.12+j*.014)*(.63+.36*sin(time*3+p.u));draw(p.paint,p.px,p.py,p.d*p.m)
  }
- c.globalCompositeOperation='source-over';group.length=0
+ c.globalCompositeOperation='source-over';group.length=0;
+ while(cardIndex<cards.length&&cards[cardIndex].layer===j)drawMemory(cards[cardIndex++])
  }
  c.globalAlpha=tree*(1-f);if(mode===2&&tree>.1)gifts(L);if(tree>.1&&f<.99)topStar(X,Y-.523*L*ct/(1-.12*st),L*(.119+.004*sin(time*3)));
- c.globalAlpha=1;memories(L,A,f);c.globalCompositeOperation='lighter';sparks=sparks.filter(p=>time-p.t<p.l);
+ c.globalAlpha=1;c.globalCompositeOperation='lighter';sparks=sparks.filter(p=>time-p.t<p.l);
  for(let p of sparks){let a=time-p.t,v=(1-Math.exp(-a*3))/3;c.globalAlpha=1-a/p.l;let x=p.x+p.vx*v,y=p.y+p.vy*v+S*.112*a*a;
  c.strokeStyle=palette[4];c.lineWidth=.8;c.beginPath();c.moveTo(x,y);c.lineTo(x-p.vx*.045*Math.exp(-a*3),y-(p.vy*Math.exp(-a*3)+S*.224*a)*.045);c.stroke();draw(p.img,x,y,6+14*c.globalAlpha)}
  c.globalAlpha=1;requestAnimationFrame(frame)
@@ -368,7 +392,7 @@ $('#files').onchange=async e=>{
  photos=loaded;$('#clear').hidden=false;$('#upload').textContent='重新选择照片';reset();shape=0;theme(7);toast('已挂上 '+photos.length+' 张照片，轻触可放大')
 };
 function tap(x,y){
- let hit=hits.find(h=>Math.abs(h.x-x)<h.d*.59&&Math.abs(h.y-y)<h.d*.62);
+ let hit=hits.find(h=>{let p=h.inv.transformPoint({x:x*D,y:y*D});return Math.abs(p.x)<=.56&&p.y>=-.56&&p.y<=.67});
  if(hit){$('#photo img').src=hit.img.toDataURL('image/jpeg',.92);$('#photo').showModal()}else wish(x,y,145)
 }
 const video=$('video'),hint=$('#camera span');
